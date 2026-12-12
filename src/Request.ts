@@ -457,9 +457,6 @@ function buildURL(
     // --upload-file '' doesn't do anything.
     method = new Word("PUT");
   } else if (has(config, "form") || (has(config, "data") && !config.get)) {
-    // --get moves --data into the query string and makes the request a GET,
-    // but curl only does that when there is --data. With just --form, curl
-    // still sends a multipart POST.
     method = new Word("POST");
   }
 
