@@ -456,7 +456,7 @@ function buildURL(
   } else if (uploadFile && uploadFile.toBool()) {
     // --upload-file '' doesn't do anything.
     method = new Word("PUT");
-  } else if (!config.get && (has(config, "data") || has(config, "form"))) {
+  } else if (has(config, "form") || (has(config, "data") && !config.get)) {
     method = new Word("POST");
   }
 
