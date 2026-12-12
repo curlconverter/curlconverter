@@ -456,7 +456,7 @@ function buildURL(
   } else if (uploadFile && uploadFile.toBool()) {
     // --upload-file '' doesn't do anything.
     method = new Word("PUT");
-  } else if (has(config, "form") || (!config.get && has(config, "data"))) {
+  } else if (has(config, "form") || (has(config, "data") && !config.get)) {
     // --get only moves --data into the query string, --form is still sent as a
     // multipart POST
     method = new Word("POST");
