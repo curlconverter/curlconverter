@@ -1,0 +1,23 @@
+import java.io.IOException;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+
+OkHttpClient client = new OkHttpClient();
+
+RequestBody requestBody = RequestBody.create("{ \"drink\": \"coffe\" }", MediaType.parse("application/json"));
+
+Request request = new Request.Builder()
+    .url("http://localhost:28139")
+    .post(requestBody)
+    .header("Content-Type", "application/json")
+    .header("Accept", "application/json")
+    .build();
+
+try (Response response = client.newCall(request).execute()) {
+    if (!response.isSuccessful()) throw new IOException("Unexpected code " + response);
+    response.body().string();
+}
+
