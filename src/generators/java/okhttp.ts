@@ -152,12 +152,13 @@ export function _toJavaOkHttp(
       if (!queryList) {
         methodCallArgs.push("requestBody");
         javaCode +=
-          "RequestBody requestBody = RequestBody.create(" +
+          "RequestBody requestBody = RequestBody.create((" +
           repr(request.data, imports) +
-          ", " +
+          ").getBytes(StandardCharsets.UTF_8), " +
           mediaType +
           ");\n\n";
         imports.add("okhttp3.RequestBody");
+        imports.add("java.nio.charset.StandardCharsets");
       } else {
         methodCallArgs.push("formBody");
         javaCode += "RequestBody formBody = new FormBody.Builder()\n";
@@ -176,12 +177,13 @@ export function _toJavaOkHttp(
     } else {
       methodCallArgs.push("requestBody");
       javaCode +=
-        "RequestBody requestBody = RequestBody.create(" +
+        "RequestBody requestBody = RequestBody.create((" +
         repr(request.data, imports) +
-        ", " +
+        ").getBytes(StandardCharsets.UTF_8), " +
         mediaType +
         ");\n\n";
       imports.add("okhttp3.RequestBody");
+      imports.add("java.nio.charset.StandardCharsets");
     }
   }
 
