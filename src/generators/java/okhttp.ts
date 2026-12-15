@@ -140,12 +140,25 @@ export function _toJavaOkHttp(
     imports.add("java.io.File");
   } else if (request.data) {
     const contentType = request.headers.getContentType();
+    const exactContentType = request.headers.get("content-type");
+    const mediaType = exactContentType
+      ? "MediaType.parse(" + repr(exactContentType, imports) + ")"
+      : "null";
+    if (exactContentType) {
+      imports.add("okhttp3.MediaType");
+    }
     if (contentType === "application/x-www-form-urlencoded") {
       const [queryList] = parseQueryString(request.data);
       if (!queryList) {
         methodCallArgs.push("requestBody");
         javaCode +=
-          "String requestBody = " + repr(request.data, imports) + ";\n\n";
+          "RequestBody requestBody = RequestBody.create((" +
+          repr(request.data, imports) +
+          ").getBytes(StandardCharsets.UTF_8), " +
+          mediaType +
+          ");\n\n";
+        imports.add("okhttp3.RequestBody");
+        imports.add("java.nio.charset.StandardCharsets");
       } else {
         methodCallArgs.push("formBody");
         javaCode += "RequestBody formBody = new FormBody.Builder()\n";
@@ -164,7 +177,13 @@ export function _toJavaOkHttp(
     } else {
       methodCallArgs.push("requestBody");
       javaCode +=
-        "String requestBody = " + repr(request.data, imports) + ";\n\n";
+        "RequestBody requestBody = RequestBody.create((" +
+        repr(request.data, imports) +
+        ").getBytes(StandardCharsets.UTF_8), " +
+        mediaType +
+        ");\n\n";
+      imports.add("okhttp3.RequestBody");
+      imports.add("java.nio.charset.StandardCharsets");
     }
   }
 
