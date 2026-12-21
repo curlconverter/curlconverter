@@ -26,7 +26,7 @@
   "dependencies": {
     "jsesc": "^3.1.0",
     "lossless-json": "^4.2.0",
-    "tree-sitter": "^0.25.0",
+    "tree-sitter": "^0.25.1",
     "tree-sitter-bash": "^0.25.0",
     "web-tree-sitter": "^0.25.9",
     "yamljs": "^0.3.0"
@@ -55,7 +55,7 @@
     "lint-staged": "^16.1.6",
     "prettier": "^3.6.2",
     "tape": "^5.9.0",
-    "tree-sitter-cli": "^0.25.9",
+    "tree-sitter-cli": "^0.27.3",
     "typescript": "^5.9.2",
     "yargs": "^18.0.0"
   },

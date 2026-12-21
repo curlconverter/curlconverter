@@ -6,13 +6,13 @@
 
 ### Setup
 
-- [ ] Building curlconverter requires **Node.js 20+** and Emscripten 3.
+- [ ] Building curlconverter requires **Node.js 20+** and npm.
 
-On Ubuntu you can install Node.js, npm and Emscripten with
+On Ubuntu you can install Node.js and npm with
 
 ```sh
 sudo apt update
-sudo apt install nodejs npm emscripten
+sudo apt install nodejs npm
 ```
 
 On older Ubuntu versions, follow [these instructions](https://www.digitalocean.com/community/tutorials/how-to-install-node-js-on-ubuntu-20-04#option-2-installing-node-js-with-apt-using-a-nodesource-ppa) for installing Node.js.
@@ -20,7 +20,7 @@ On older Ubuntu versions, follow [these instructions](https://www.digitalocean.c
 On macOS, install them with [Homebrew](https://brew.sh/)
 
 ```sh
-brew install node emscripten
+brew install node
 ```
 
 ### Adding a new generator
