@@ -1366,7 +1366,7 @@ function requestToPython(
       dataString += "    data = f.read()\n";
     }
   } else if (request.multipartUploads) {
-    let usesStdin = false;
+    let usesStdin: boolean;
     [filesString, usesStdin] = getFilesString(request, osVars, imports);
     if (usesStdin) {
       imports.add("sys");

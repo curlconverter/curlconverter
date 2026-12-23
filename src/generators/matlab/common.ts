@@ -190,7 +190,7 @@ function structify(
   indentLevel?: number,
 ) {
   let response = "";
-  indentLevel = !indentLevel ? 1 : ++indentLevel;
+  indentLevel = (indentLevel ?? 0) + 1;
   const indent = " ".repeat(4 * indentLevel);
   const prevIndent = " ".repeat(4 * (indentLevel - 1));
 

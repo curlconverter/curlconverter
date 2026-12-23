@@ -53,7 +53,6 @@ function warnAboutGlobs(global_: GlobalConfig, url: string) {
               "^".repeat(glob.length),
           ]);
         }
-        prev = "";
       } else {
         // No closing bracket
         warnf(global_, [
@@ -78,7 +77,6 @@ function warnAboutGlobs(global_: GlobalConfig, url: string) {
             " ".repeat(i) +
             "^".repeat(glob.length),
         ]);
-        prev = "";
       } else {
         // No closing bracket
         warnf(global_, [
