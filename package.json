@@ -23,6 +23,9 @@
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "jsesc": "^3.1.0",
     "lossless-json": "^4.3.4",
@@ -52,7 +55,7 @@
     "eslint-config-prettier": "^10.2.0",
     "glob": "^15.0.10",
     "husky": "^9.1.7",
-    "lint-staged": "^16.4.0",
+    "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
     "tape": "^5.11.0",
     "tree-sitter-cli": "^0.27.3",
