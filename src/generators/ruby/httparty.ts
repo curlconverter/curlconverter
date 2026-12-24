@@ -240,7 +240,7 @@ function requestToRubyHttparty(
       reqBody = "body = File.read(" + repr(request.urls[0].uploadFile) + ")\n";
     }
   } else if (request.data) {
-    let importJson = false;
+    let importJson: boolean;
     [reqBody, importJson] = getDataString(request);
     if (importJson) {
       imports.add("json");

@@ -7,6 +7,7 @@
     "strict": true,
     "target": "es2023",
     "lib": ["es2023", "dom"],
+    "types": ["node", "emscripten"],
     "moduleResolution": "nodenext",
     "module": "nodenext",
     "esModuleInterop": true,

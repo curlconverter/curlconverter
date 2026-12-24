@@ -450,7 +450,7 @@ function requestToRuby(
     reqBody = getFilesString(request);
     request.headers.delete("content-type");
   } else if (request.data) {
-    let importJson = false;
+    let importJson: boolean;
     [reqBody, importJson] = getDataString(request);
     if (importJson) {
       imports.add("json");

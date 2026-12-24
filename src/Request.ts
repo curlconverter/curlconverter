@@ -80,12 +80,7 @@ export interface RequestUrl {
 }
 
 export type ProxyType =
-  | "http1"
-  | "http2"
-  | "socks4"
-  | "socks4a"
-  | "socks5"
-  | "socks5-hostname";
+  "http1" | "http2" | "socks4" | "socks4a" | "socks5" | "socks5-hostname";
 
 export interface Request {
   // Will have at least one element (otherwise an error is raised)
@@ -1143,7 +1138,7 @@ function buildRequest(
     } else {
       // TODO: curl does more complex processing
       // find un-backslash-escaped colon, backslash might also be escaped with a backslash
-      let colon = -1;
+      let colon: number;
 
       try {
         // Safari versions older than 16.4 don't support negative lookbehind
