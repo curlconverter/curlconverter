@@ -6,7 +6,7 @@
 
 ### Setup
 
-- [ ] Building curlconverter requires **Node.js 22+** and npm.
+- [ ] Building curlconverter requires **Node.js 22+**.
 
 On Ubuntu you can install Node.js and npm with
 
