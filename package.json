@@ -73,7 +73,7 @@
     "format": "prettier --write .",
     "prefix": "npm run compile",
     "fix": "eslint src --fix",
-    "prepare": "npx husky && npm run compile && npx tree-sitter build --wasm node_modules/tree-sitter-bash --output dist/tree-sitter-bash.wasm",
+    "prepare": "npx husky && npm run compile && npx tree-sitter build --wasm node_modules/tree-sitter-bash --output dist/src/shell/tree-sitter-bash.wasm",
     "pregen-test": "npm run compile",
     "gen-test": "node --enable-source-maps ./dist/tools/gen-test.js",
     "compare-requests": "npm run compile && node --enable-source-maps ./dist/tools/compare-requests.js",
