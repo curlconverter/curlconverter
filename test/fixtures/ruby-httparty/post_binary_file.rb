@@ -5,5 +5,5 @@ headers = {
   'Content-type': 'application/sparql-query',
   'Accept': 'application/sparql-results+json',
 }
-body = File.binread('./sample.sparql').delete("\n")
+body = File.binread('./sample.sparql')
 res = HTTParty.post(url, headers: headers, body_stream: body)

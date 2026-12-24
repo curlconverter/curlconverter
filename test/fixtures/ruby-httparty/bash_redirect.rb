@@ -6,5 +6,5 @@ headers = {
   'X-Requested-With': 'curl',
   'Content-Type': 'text/xml',
 }
-body = File.binread('add_params.xml').delete("\n")
+body = File.binread('add_params.xml')
 res = HTTParty.post(url, basic_auth: auth, headers: headers, body_stream: body)
