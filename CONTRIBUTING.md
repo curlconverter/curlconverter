@@ -17,7 +17,7 @@ sudo apt install nodejs npm
 
 On older Ubuntu versions, follow [these instructions](https://www.digitalocean.com/community/tutorials/how-to-install-node-js-on-ubuntu-20-04#option-2-installing-node-js-with-apt-using-a-nodesource-ppa) for installing Node.js.
 
-On macOS, install them with [Homebrew](https://brew.sh/)
+On macOS, install Node.js with [Homebrew](https://brew.sh/)
 
 ```sh
 brew install node
