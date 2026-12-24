@@ -18,6 +18,4 @@ jobs:
       - env:
           CXXFLAGS: -std=c++20
         run: npm ci
-      - run: npm publish --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm publish
