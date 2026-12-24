@@ -5,7 +5,8 @@ import { Parser, Language } from "web-tree-sitter";
 // NOTE: top-level await requires Safari 15+
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#browser_compatibility
 await Parser.init({
-  locateFile(url) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  locateFile(url: string, scriptDirectory: string): string {
     return "/" + url;
   },
 });
