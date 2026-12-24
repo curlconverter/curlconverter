@@ -1064,7 +1064,7 @@ function getFilesString(
       if (eq(m.contentFile, "-")) {
         // TODO: use piped stdin if we have it
         usesStdin = true;
-        tuple.push("sys.stdin.buffer.read())");
+        tuple.push("sys.stdin.buffer.read()");
       } else {
         tuple.push(
           "open(" +
