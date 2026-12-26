@@ -535,7 +535,12 @@ function buildData(
     let value = x[1];
     let name: Word | null = null;
 
-    if (i > 0 && type !== "json") {
+    // curl doesn't add a "&" if all the data before this is empty
+    if (
+      i > 0 &&
+      type !== "json" &&
+      (data.length > 0 || dataStrState.toBool())
+    ) {
       dataStrState = dataStrState.append("&");
     }
 
