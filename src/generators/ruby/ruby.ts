@@ -211,11 +211,10 @@ export function getDataString(request: Request): [string, boolean] {
     const { filetype, filename } = request.dataArray[0];
 
     if (eq(filename, "-")) {
-      if (filetype === "binary") {
+      if (filetype === "binary" || filetype === "json") {
         // TODO: read stdin in binary
         // https://ruby-doc.org/core-2.3.0/IO.html#method-i-binmode
-        // TODO: .delete("\\r\\n") ?
-        return ['req.body = STDIN.read.delete("\\n")\n', false];
+        return ["req.body = STDIN.read\n", false];
       } else {
         return ['req.body = STDIN.read.delete("\\n")\n', false];
       }
@@ -223,14 +222,10 @@ export function getDataString(request: Request): [string, boolean] {
 
     switch (filetype) {
       case "binary":
-        return [
-          // TODO: What's the difference between binread() and read()?
-          // TODO: .delete("\\r\\n") ?
-          "req.body = File.binread(" + repr(filename) + ').delete("\\n")\n',
-          false,
-        ];
-      case "data":
       case "json":
+        // TODO: What's the difference between binread() and read()?
+        return ["req.body = File.binread(" + repr(filename) + ")\n", false];
+      case "data":
         return [
           "req.body = File.read(" + repr(filename) + ').delete("\\n")\n',
           false,

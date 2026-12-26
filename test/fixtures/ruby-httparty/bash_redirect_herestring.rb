@@ -6,5 +6,5 @@ headers = {
   'Authorization': 'Bearer 000000000000000-0000',
   'Content-Type': 'application/json',
 }
-body = STDIN.read.delete("\n")
+body = STDIN.read
 res = HTTParty.post(url, headers: headers, body_stream: body)

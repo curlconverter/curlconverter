@@ -15,7 +15,7 @@ req.basic_auth 'USER', 'PASS'
 req.content_type = 'text/xml'
 req['X-Requested-With'] = 'curl'
 
-req.body = File.binread('add_params.xml').delete("\n")
+req.body = File.binread('add_params.xml')
 
 req_options = {
   use_ssl: uri.scheme == 'https'
