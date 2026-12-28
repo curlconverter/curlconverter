@@ -143,16 +143,6 @@ export class Word implements Iterable<Token> {
     return -1;
   }
 
-  removeFirstChar(c: string): Word {
-    if (this.length === 0) {
-      return new Word();
-    }
-    if (this.charAt(0) === c) {
-      return this.slice(1);
-    }
-    return this.copy();
-  }
-
   copy(): Word {
     return new Word(this.tokens);
   }
