@@ -88,7 +88,7 @@ export class Headers implements Iterable<[Word, Word | null]> {
           // https://github.com/curl/curl/issues/12782
           const hasValue =
             value && (eq(name, "Host") ? value : value.trim()).toBool();
-          const headerValue = hasValue ? value.removeFirstChar(" ") : null;
+          const headerValue = hasValue ? value.trim() : null;
           headers.push([name, headerValue]);
         } else if (header.includes(";")) {
           const [name] = header.split(";", 2);
