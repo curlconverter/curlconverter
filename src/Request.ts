@@ -17,7 +17,11 @@ export type { AuthType } from "./curl/auth.ts";
 
 import { parseurl, type Curl_URL } from "./curl/url.ts";
 
-import { parseQueryString, percentEncodePlus } from "./Query.ts";
+import {
+  parseQueryString,
+  percentEncodePlus,
+  wordDecodeURIComponent,
+} from "./Query.ts";
 import type { QueryList, QueryDict } from "./Query.ts";
 
 import { parseForm } from "./curl/form.ts";
@@ -290,6 +294,18 @@ export interface Request {
   silent?: boolean;
 }
 
+function decodeUrlAuth(s: Word): Word {
+  try {
+    return wordDecodeURIComponent(s);
+  } catch (e) {
+    if (e instanceof URIError) {
+      // Not valid percent-encoding, leave it as is
+      return s;
+    }
+    throw e;
+  }
+}
+
 function buildURL(
   global_: GlobalConfig,
   config: OperationConfig,
@@ -514,10 +530,13 @@ function buildURL(
   }
 
   // --user takes precedence over the URL
-  const auth = config.user || u.auth;
-  if (auth) {
-    const [user, pass] = auth.split(":", 2);
+  if (config.user) {
+    const [user, pass] = config.user.split(":", 2);
     requestUrl.auth = [user, pass || new Word()];
+  } else if (u.auth) {
+    // curl percent-decodes the user and password in the URL
+    const [user, pass] = u.auth.split(":", 2);
+    requestUrl.auth = [decodeUrlAuth(user), decodeUrlAuth(pass || new Word())];
   }
 
   return requestUrl;
