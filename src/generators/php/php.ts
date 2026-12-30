@@ -142,7 +142,7 @@ export function _toPhp(requests: Request[], warnings: Warnings = []): string {
   }
 
   if (request.data || request.multipartUploads) {
-    let requestDataCode = "";
+    let requestDataCode: string;
     if (request.multipartUploads) {
       requestDataCode = "[\n";
       for (const m of request.multipartUploads) {

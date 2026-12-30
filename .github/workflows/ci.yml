@@ -10,13 +10,11 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: "24"
-      - env: # TODO: remove this
-          CXXFLAGS: -std=c++20
-        run: npm ci
+          node-version: latest
+      - run: npm ci
       - run: npm run lint
       - run: npx prettier --check .
 
@@ -25,37 +23,22 @@ jobs:
 
     strategy:
       matrix:
-        # Tests fail to run on Windows, see
-        # https://github.com/curlconverter/curlconverter/pull/310
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node-version: [20, 22, 24]
+        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest]
+        node-version: [22, 24, 26]
         exclude:
-          # TODO: remove this
-          # https://github.com/tree-sitter/node-tree-sitter/issues/238
+          # Node 22 needs npm 11, otherwise node-gyp doesn't detect Visual Studio 2026
           - os: windows-latest
-            node-version: 24
+            node-version: 22
 
       fail-fast: false
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - uses: mymindstorm/setup-emsdk@v14
-
-      # TODO: remove this if
-      # https://github.com/tree-sitter/node-tree-sitter/issues/238
-      - name: Install dependencies (Node 24)
-        if: matrix.node-version == 24
-        env:
-          CXXFLAGS: -std=c++20
-        run: npm ci
-      - name: Install dependencies
-        if: matrix.node-version != 24
-        run: npm ci
-
+      - run: npm ci
       - run: npm test
 
   deploy:
@@ -64,7 +47,7 @@ jobs:
     if: github.event_name == 'push' && github.repository_owner == 'curlconverter'
     steps:
       - name: Deploy demo site
-        uses: peter-evans/repository-dispatch@v3
+        uses: peter-evans/repository-dispatch@v4
         with:
           token: ${{ secrets.REPO_ACCESS_TOKEN }}
           repository: curlconverter/curlconverter.github.io
