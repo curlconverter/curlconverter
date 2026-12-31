@@ -217,7 +217,11 @@ function formatData(
 
 // TODO: does this work?
 function escapeFormName(name: Word): Word {
-  return name.replace("\\", "\\\\").replace("@", "\\@").replace("=", "\\=");
+  return name
+    .replace(/\\/g, "\\\\")
+    .replace(/:/g, "\\:")
+    .replace(/@/g, "\\@")
+    .replace(/=/g, "\\=");
 }
 
 function requestToHttpie(

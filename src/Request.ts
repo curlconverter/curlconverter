@@ -715,10 +715,12 @@ function parseRawForm(
       if (lines[i].length === 0) {
         break;
       }
-      const [name, value] = lines[i].split(": ", 2);
-      if (name === undefined || value === undefined) {
+      const colon = lines[i].indexOf(": ");
+      if (colon === -1) {
         return null;
       }
+      const name = lines[i].slice(0, colon);
+      const value = lines[i].slice(colon + 2);
       if (name.toLowerCase() === "content-disposition") {
         if (seenContentDisposition) {
           // should only have one
