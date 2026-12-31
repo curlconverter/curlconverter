@@ -220,6 +220,11 @@ const converters = {
     extension: ".py",
     converter: curlconverter.toPython,
   },
+  "python-http": {
+    name: "Python + http.client",
+    extension: ".py",
+    converter: curlconverter.toPythonHttp,
+  },
   r: {
     name: "R",
     extension: ".r",

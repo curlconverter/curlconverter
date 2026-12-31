@@ -60,7 +60,6 @@ export function _toPythonHttp(
       const authHeader =
         "Basic " + btoa(`${user.toString()}:${password.toString()}`);
       request.headers.setIfMissing("Authorization", authHeader);
-      imports.add("");
     }
   }
   if (request.headers.length) {
@@ -140,7 +139,8 @@ export function _toPythonHttp(
   }
 
   let joinedArgs = args.join(", ");
-  if (joinedArgs.length > 80) {
+  const hasComment = args.some((arg) => arg.startsWith("# "));
+  if (hasComment || joinedArgs.length > 80) {
     joinedArgs = "\n    " + args.join(",\n    ") + "\n";
   }
   code += joinedArgs + ")\n";
