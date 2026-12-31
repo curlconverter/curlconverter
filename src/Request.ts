@@ -771,7 +771,7 @@ function parseRawForm(
     if (formParam.name.isEmpty()) {
       return null;
     }
-    formParam.content = new Word(lines.slice(i + 1).join("\n"));
+    formParam.content = new Word(lines.slice(i + 1).join("\r\n"));
     form.push(formParam);
   }
   return [form, roundtrips];
