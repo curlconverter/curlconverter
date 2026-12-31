@@ -286,6 +286,9 @@ var $ = jQueryInit(window);
   python: {
     exec: "python <file>",
   },
+  "python-httpx": {
+    exec: "python <file>",
+  },
   r: {
     exec: "r < <file> --no-save",
   },

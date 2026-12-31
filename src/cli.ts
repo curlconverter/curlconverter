@@ -215,6 +215,11 @@ import {
   supportedArgs as supportedArgsPythonHttp,
 } from "./generators/python/http.ts";
 import {
+  _toPythonHttpx,
+  toPythonHttpxWarn,
+  supportedArgs as supportedArgsPythonHttpx,
+} from "./generators/python/httpx.ts";
+import {
   _toR,
   toRWarn,
   supportedArgs as supportedArgsR,
@@ -335,6 +340,7 @@ const translate: {
   python: [_toPython, toPythonWarn, supportedArgsPython],
   "python-http": [_toPythonHttp, toPythonHttpWarn, supportedArgsPythonHttp],
   "python-httpclient": [_toPythonHttp, toPythonHttpWarn, supportedArgsPythonHttp], // undocumented alias
+  "python-httpx": [_toPythonHttpx, toPythonHttpxWarn, supportedArgsPythonHttpx],
   r: [_toR, toRWarn, supportedArgsR],
   "r-httr": [_toR, toRWarn, supportedArgsR], // undocumented alias
   "r-httr2": [_toRHttr2, toRHttr2Warn, supportedArgsRHttr2],
@@ -388,6 +394,7 @@ language: the language to convert the curl command to. The choices are
   powershell-webrequest
   python (the default)
   python-http
+  python-httpx
   r
   r-httr2
   ruby
