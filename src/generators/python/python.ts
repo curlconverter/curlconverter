@@ -14,6 +14,12 @@ import {
   isLosslessNumber,
 } from "lossless-json";
 
+// The Python generator can target either Requests (the default, exposed as
+// toPython) or HTTPX (exposed as toPythonHttpx from ./httpx.ts). The two
+// libraries have very similar APIs, so they share this implementation and
+// only diverge where their APIs or defaults differ.
+export type PythonLibrary = "requests" | "httpx";
+
 // TODO: partiallySupportedArgs
 export const supportedArgs = new Set([
   ...COMMON_SUPPORTED_ARGS,
@@ -291,31 +297,37 @@ export function asInt(
 // >>> json.dumps('\xFF')
 // '"\\u00ff"'
 const pythonJsonEscape = /"|\\|[^\x20-\x7E]/g;
-function jsonRepr(s: string): string {
+// HTTPX serializes JSON with ensure_ascii=False, so non-ASCII characters
+// are sent as-is (UTF-8) instead of being escaped.
+const pythonJsonEscapeUtf8 = /"|\\|[\x00-\x1F]/g;
+function jsonRepr(s: string, ensureAscii = true): string {
   return (
     '"' +
-    s.replace(pythonJsonEscape, (c: string): string => {
-      // https://tc39.es/ecma262/#table-json-single-character-escapes
-      switch (c) {
-        case "\b":
-          return "\\b";
-        case "\t":
-          return "\\t";
-        case "\n":
-          return "\\n";
-        case "\f":
-          return "\\f";
-        case "\r":
-          return "\\r";
-        case "\\":
-          return "\\\\";
-        case '"':
-          return '\\"';
-      }
+    s.replace(
+      ensureAscii ? pythonJsonEscape : pythonJsonEscapeUtf8,
+      (c: string): string => {
+        // https://tc39.es/ecma262/#table-json-single-character-escapes
+        switch (c) {
+          case "\b":
+            return "\\b";
+          case "\t":
+            return "\\t";
+          case "\n":
+            return "\\n";
+          case "\f":
+            return "\\f";
+          case "\r":
+            return "\\r";
+          case "\\":
+            return "\\\\";
+          case '"':
+            return '\\"';
+        }
 
-      const hex = c.charCodeAt(0).toString(16);
-      return "\\u" + hex.padStart(4, "0");
-    }) +
+        const hex = c.charCodeAt(0).toString(16);
+        return "\\u" + hex.padStart(4, "0");
+      },
+    ) +
     '"'
   );
 }
@@ -378,7 +390,14 @@ function floatAsPython(value: number): string {
   return asJsStr;
 }
 
-function jsonDumps(obj: string | number | boolean | object | null): string {
+function jsonDumps(
+  obj: string | number | boolean | object | null,
+  library: PythonLibrary = "requests",
+): string {
+  // Requests uses json.dumps() with its default options, which adds spaces
+  // after ',' and ':' and escapes non-ASCII characters. HTTPX uses
+  // json.dumps(..., ensure_ascii=False, separators=(",", ":")) instead.
+  const compact = library === "httpx";
   if (isLosslessNumber(obj)) {
     const numAsStr = jsonStringifyLossless(obj) as string;
     if (isInteger(numAsStr)) {
@@ -394,7 +413,7 @@ function jsonDumps(obj: string | number | boolean | object | null): string {
 
   switch (typeof obj) {
     case "string":
-      return jsonRepr(obj);
+      return jsonRepr(obj, !compact);
     case "number":
       // If the number in the JSON file is very large, it'll turn into Infinity
       if (!isFinite(obj)) {
@@ -412,13 +431,24 @@ function jsonDumps(obj: string | number | boolean | object | null): string {
         return "null";
       }
       if (Array.isArray(obj)) {
-        return "[" + obj.map(jsonDumps).join(", ") + "]";
+        return (
+          "[" +
+          obj
+            .map((item) => jsonDumps(item, library))
+            .join(compact ? "," : ", ") +
+          "]"
+        );
       }
       return (
         "{" +
         Object.entries(obj)
-          .map((e) => jsonRepr(e[0]) + ": " + jsonDumps(e[1]))
-          .join(", ") +
+          .map(
+            (e) =>
+              jsonRepr(e[0], !compact) +
+              (compact ? ":" : ": ") +
+              jsonDumps(e[1], library),
+          )
+          .join(compact ? "," : ", ") +
         "}"
       );
     default:
@@ -554,6 +584,10 @@ function decodePercentEncoding(s: Word): Word | null {
 
 function dataEntriesToDict(
   dataEntries: Array<[string, string]>,
+  // HTTPX does not accept a list of tuples as form data (it raises a
+  // TypeError), so repeated keys are always grouped into a dictionary
+  // with list values, even when that changes the order they are sent in.
+  groupRepeatedKeys = false,
 ): { [key: string]: Array<string> } | null {
   // Group keys
   // TODO: because keys can be code that reads from a file, those should not be considered the
@@ -567,6 +601,8 @@ function dataEntriesToDict(
     } else {
       if (!Object.prototype.hasOwnProperty.call(asDict, key)) {
         asDict[key] = [val];
+      } else if (groupRepeatedKeys) {
+        asDict[key].push(val);
       } else {
         // A repeated key with a different key between one of its repetitions
         // means we can't represent these entries as a dictionary.
@@ -579,12 +615,15 @@ function dataEntriesToDict(
   return asDict;
 }
 
-function dataEntriesToPython(dataEntries: Array<[string, string]>): string {
+function dataEntriesToPython(
+  dataEntries: Array<[string, string]>,
+  library: PythonLibrary = "requests",
+): string {
   if (dataEntries.length === 0) {
     return "''"; // This shouldn't happen
   }
 
-  const entriesDict = dataEntriesToDict(dataEntries);
+  const entriesDict = dataEntriesToDict(dataEntries, library === "httpx");
   if (entriesDict !== null) {
     if (Object.keys(entriesDict).length === 0) {
       return "''"; // This shouldn't happen
@@ -623,6 +662,7 @@ function formatDataAsEntries(
   osVars: OSVars,
   imports: Set<string>,
   variableName: "data" | "params" = "data",
+  library: PythonLibrary = "requests",
 ): [string, string] | null {
   // This code is more complicated than you might expect because it needs
   // to handle a --data-urlencode that reads from a file followed by --json
@@ -769,7 +809,7 @@ function formatDataAsEntries(
   return [
     variableName +
       " = " +
-      dataEntriesToPython(dataEntries as [string, string][]) +
+      dataEntriesToPython(dataEntries as [string, string][], library) +
       "\n",
     percentWarn.toString(),
   ];
@@ -779,7 +819,7 @@ function formatDataAsStr(
   dataArray: DataParam[],
   imports: Set<string>,
   osVars: OSVars,
-  variableName: "data" | "params" = "data",
+  variableName: "data" | "params" | "content" = "data",
 ): [string, boolean] {
   // If one of the arguments has to be binary, then they all have to be binary
   // because we can't mix bytes and str.
@@ -890,6 +930,7 @@ export function formatDataAsJson(
   d: DataParam,
   imports: Set<string>,
   osVars: OSVars,
+  library: PythonLibrary = "requests",
 ): [string | null, boolean] {
   if (d instanceof Word) {
     if (!d.isString()) {
@@ -921,7 +962,7 @@ export function formatDataAsJson(
       // ("\/" vs "/" or "\u0008" vs "\b") or duplicate object keys.
       let jsonRoundtrips = false;
       try {
-        jsonRoundtrips = jsonDumps(dataAsJson) === d.tokens[0];
+        jsonRoundtrips = jsonDumps(dataAsJson, library) === d.tokens[0];
       } catch {}
       return [jsonDataString, jsonRoundtrips];
     } catch {}
@@ -943,10 +984,11 @@ function getDataString(
   request: Request,
   osVars: OSVars,
   warnings: Warnings,
-): [string | null, boolean | null, string | null, Set<string>] {
+  library: PythonLibrary = "requests",
+): [string | null, boolean | null, string | null, Set<string>, boolean] {
   const imports = new Set<string>();
   if (!request.data || !request.dataArray) {
-    return [null, false, null, imports];
+    return [null, false, null, imports, false];
   }
 
   // There's 4 ways to pass data to Requests (in descending order of preference):
@@ -954,6 +996,10 @@ function getDataString(
   //   a dictionary, or a list of tuples (if the dictionary would have duplicate keys) as the data= argument
   //   a string as data=
   //   bytes as data=
+  // HTTPX is the same, except raw strings/bytes go in the content= argument
+  // instead of data= (data= is only for form fields there), and a list of
+  // tuples is not accepted as form data. The last return value says whether
+  // the data is form entries (data=) as opposed to raw content.
 
   // We can pass json= if the data is valid JSON and we've specified json in the
   // Content-Type header because passing json= will set that header.
@@ -975,10 +1021,11 @@ function getDataString(
       request.dataArray[0],
       imports,
       osVars,
+      library,
     );
   }
   if (jsonRoundtrips) {
-    return [null, false, dataAsJson, imports];
+    return [null, false, dataAsJson, imports, false];
   }
 
   // data= can't be a dict or a list of tuples (i.e. entries) when
@@ -986,7 +1033,13 @@ function getDataString(
   //   there is a --data-urlencode without a name= or name@
   //   if you split the input on & and there's a value that doesn't contain an = (e.g. --data "foo=bar&" or simply --data "&")
   //   there is a name or value that doesn't roundtrip through percent encoding
-  const dataAsEntries = formatDataAsEntries(request.dataArray, osVars, imports);
+  const dataAsEntries = formatDataAsEntries(
+    request.dataArray,
+    osVars,
+    imports,
+    "data",
+    library,
+  );
   if (dataAsEntries !== null) {
     const [dataEntries, percentWarn] = dataAsEntries;
     if (
@@ -996,7 +1049,7 @@ function getDataString(
       ) &&
       request.headers.length === 1
     ) {
-      // Requests adds the header when you include a body
+      // Requests and HTTPX add the header when you include a form body
       // so if it's the only header, don't print the headers
       request.headers.delete("content-type");
     }
@@ -1007,15 +1060,16 @@ function getDataString(
           JSON.stringify(percentWarn),
       ]);
     }
-    return [dataEntries, false, dataAsJson, imports];
+    return [dataEntries, false, dataAsJson, imports, true];
   }
 
   const [dataAsString, shouldEncode] = formatDataAsStr(
     request.dataArray,
     imports,
     osVars,
+    library === "httpx" ? "content" : "data",
   );
-  return [dataAsString, shouldEncode, dataAsJson, imports];
+  return [dataAsString, shouldEncode, dataAsJson, imports, false];
 }
 
 function getFilesString(
@@ -1189,7 +1243,11 @@ function requestToPython(
   warnings: Warnings = [],
   imports: Set<string>,
   thirdPartyImports: Set<string>,
+  library: PythonLibrary = "requests",
 ): string {
+  const isHttpx = library === "httpx";
+  // How the library is referred to in warnings and comments
+  const libName = isHttpx ? "httpx" : "Requests";
   const osVars: OSVars = {};
   const commentedOutHeaders: { [key: string]: string } = {
     // TODO: add a warning why this should be commented out?
@@ -1198,7 +1256,7 @@ function requestToPython(
   };
   // https://github.com/icing/blog/blob/main/curl_on_a_weekend.md
   if (eq(request.headers.get("te"), "trailers")) {
-    commentedOutHeaders.te = "Requests doesn't support trailers";
+    commentedOutHeaders.te = libName + " doesn't support trailers";
   }
 
   let cookieStr;
@@ -1267,15 +1325,100 @@ function requestToPython(
       // https://github.com/curl/curl/blob/curl-7_86_0/lib/url.c#L2418-L2419
       proxy = proxy.replace("socks", "socks4");
     }
-    proxyDict = "proxies = {\n";
-    proxyDict += "    'http': " + repr(proxy, osVars, imports) + ",\n";
-    // TODO: if (protocol !== "http") { ?
-    proxyDict += "    'https': " + repr(proxy, osVars, imports) + ",\n";
-    proxyDict += "}\n";
+    if (isHttpx) {
+      // HTTPX takes a single proxy URL instead of a dictionary.
+      // Proxy credentials from --proxy-user/-U have to be embedded in
+      // that URL, which we can only do when both are plain strings.
+      if (request.proxyAuth) {
+        const proxyStr = proxy.toString();
+        const authority = proxyStr.split("://")[1] || "";
+        if (
+          proxy.isString() &&
+          request.proxyAuth.isString() &&
+          !authority.includes("@")
+        ) {
+          const [proxyUser, ...proxyPasswordParts] = request.proxyAuth
+            .toString()
+            .split(":");
+          const proxyPassword = proxyPasswordParts.join(":");
+          const encode = (part: string) =>
+            part.replace(/[^A-Za-z0-9._~-]/g, (c) =>
+              [...UTF8encoder.encode(c)]
+                .map((byte) => "%" + byte.toString(16).padStart(2, "0"))
+                .join(""),
+            );
+          const credentials =
+            encode(proxyUser) +
+            (proxyPassword ? ":" + encode(proxyPassword) : "");
+          proxy = new Word(proxyStr.replace("://", "://" + credentials + "@"));
+        } else {
+          warnings.push([
+            "proxy-user",
+            "--proxy-user/-U is not supported unless both it and the proxy are plain strings without credentials",
+          ]);
+        }
+      }
+      if (protocol.toString().startsWith("socks")) {
+        warnings.push([
+          "proxy",
+          "using a SOCKS proxy requires installing httpx with the socks extra: pip install httpx[socks]",
+        ]);
+      }
+      proxyDict = "proxy = " + repr(proxy, osVars, imports) + "\n";
+    } else {
+      proxyDict = "proxies = {\n";
+      proxyDict += "    'http': " + repr(proxy, osVars, imports) + ",\n";
+      // TODO: if (protocol !== "http") { ?
+      proxyDict += "    'https': " + repr(proxy, osVars, imports) + ",\n";
+      proxyDict += "}\n";
+    }
   }
 
   let certStr;
-  if (request.cert || request.key) {
+  // For HTTPX this is the verify= argument, which is computed here because
+  // --cert/--key/--cacert/--capath/--insecure all end up in one SSL context:
+  // the cert= argument and passing a path to verify= are deprecated there.
+  let verifyArg: string | undefined;
+  if (isHttpx) {
+    if (request.cert || request.key) {
+      imports.add("ssl");
+      certStr = "context = ssl.create_default_context(";
+      if (!request.insecure && request.cacert) {
+        certStr += "cafile=" + repr(request.cacert, osVars, imports);
+      } else if (!request.insecure && request.capath) {
+        certStr += "capath=" + repr(request.capath, osVars, imports);
+      }
+      certStr += ")\n";
+      if (request.insecure) {
+        certStr += "context.check_hostname = False\n";
+        certStr += "context.verify_mode = ssl.CERT_NONE\n";
+      }
+      if (request.cert) {
+        const [cert, password] = request.cert;
+        certStr +=
+          "context.load_cert_chain(certfile=" + repr(cert, osVars, imports);
+        if (request.key) {
+          certStr += ", keyfile=" + repr(request.key, osVars, imports);
+        }
+        if (password) {
+          certStr += ", password=" + repr(password, osVars, imports);
+        }
+        certStr += ")\n";
+      } else if (request.key) {
+        warnings.push(["key", "--key without --cert is not supported"]);
+      }
+      verifyArg = "verify=context";
+    } else if (request.insecure) {
+      verifyArg = "verify=False";
+    } else if (request.cacert || request.capath) {
+      imports.add("ssl");
+      verifyArg =
+        "verify=ssl.create_default_context(" +
+        (request.cacert ? "cafile=" : "capath=") +
+        repr((request.cacert || request.capath) as Word, osVars, imports) +
+        ")";
+    }
+  } else if (request.cert || request.key) {
     certStr = "cert = ";
     let certPart = "None";
     if (request.cert) {
@@ -1322,6 +1465,7 @@ function requestToPython(
       osVars,
       imports,
       "params",
+      library,
     );
     if (queryAsEntries !== null) {
       let percentWarn;
@@ -1331,7 +1475,9 @@ function requestToPython(
         warnings.push([
           "percent-encoded-spaces-in-query",
           // TODO: will they?
-          'URL querystring contains spaces encoded as "%20" which will be sent by Requests as "+" instead: ' +
+          'URL querystring contains spaces encoded as "%20" which will be sent by ' +
+            libName +
+            ' as "+" instead: ' +
             JSON.stringify(percentWarn),
         ]);
       }
@@ -1350,20 +1496,24 @@ function requestToPython(
   let jsonDataString;
   let filesString;
   let shouldEncode;
+  // Whether dataString is form entries for data=, as opposed to raw
+  // content. Only HTTPX distinguishes the two (content= vs data=).
+  let dataIsForm = false;
   if (request.urls[0].uploadFile && request.urls.length === 1) {
     // TODO: https://docs.python-requests.org/en/latest/user/advanced/#streaming-uploads
+    const uploadVariable = isHttpx ? "content" : "data";
     if (
       eq(request.urls[0].uploadFile, "-") ||
       eq(request.urls[0].uploadFile, ".")
     ) {
-      dataString = "data = sys.stdin.buffer.read()\n";
+      dataString = uploadVariable + " = sys.stdin.buffer.read()\n";
       imports.add("sys");
     } else {
       dataString =
         "with open(" +
         repr(request.urls[0].uploadFile, osVars, imports, false, true) +
         ", 'rb') as f:\n";
-      dataString += "    data = f.read()\n";
+      dataString += "    " + uploadVariable + " = f.read()\n";
     }
   } else if (request.multipartUploads) {
     let usesStdin: boolean;
@@ -1371,7 +1521,7 @@ function requestToPython(
     if (usesStdin) {
       imports.add("sys");
     }
-    // If you pass files= then Requests adds this header and a `boundary`
+    // If you pass files= then Requests/HTTPX adds this header and a `boundary`
     // If you manually pass a Content-Type header it won't set a `boundary`
     // wheras curl does, so the request will fail.
     // https://github.com/curlconverter/curlconverter/issues/248
@@ -1383,20 +1533,18 @@ function requestToPython(
     ) {
       // TODO: better wording
       commentedOutHeaders["content-type"] =
-        "requests won't add a boundary if this header is set when you pass files=";
+        library +
+        " won't add a boundary if this header is set when you pass files=";
     }
   } else if (request.data && !request.data.isEmpty()) {
     // !isEmpty() because passing data='' is the same as not passing data=
     // We need to set the Content-Type header in headers= and not set data=
     let dataImports: Set<string>;
-    [dataString, shouldEncode, jsonDataString, dataImports] = getDataString(
-      request,
-      osVars,
-      warnings,
-    );
+    [dataString, shouldEncode, jsonDataString, dataImports, dataIsForm] =
+      getDataString(request, osVars, warnings, library);
     dataImports.forEach(imports.add, imports);
     // Remove "Content-Type" from the headers dict
-    // because Requests adds it automatically when you use json=
+    // because Requests/HTTPX adds it automatically when you use json=
     if (
       jsonDataString &&
       !dataString &&
@@ -1448,13 +1596,20 @@ function requestToPython(
   // because adding allow_redirects=False to almost every command would be ugly
   // and it only matters when the server responds with a redirect, which isn't
   // that common.
+  // HTTPX doesn't follow redirects by default, like curl, so for HTTPX we
+  // only generate follow_redirects= when it was set explicitly (or implied
+  // by --max-redirs).
   let followRedirects = request.followRedirects;
   let maxRedirects = undefined;
   if (request.maxRedirects !== undefined) {
     maxRedirects = asInt(request.maxRedirects, osVars, imports);
   }
   if (followRedirects === undefined) {
-    followRedirects = true;
+    if (!isHttpx) {
+      followRedirects = true;
+    } else if (maxRedirects && maxRedirects !== "0") {
+      followRedirects = true;
+    }
 
     // Users would see this warning for most commands
     // warnings.push([
@@ -1462,11 +1617,26 @@ function requestToPython(
     //   "Requests defaults to following redirects, curl doesn't",
     // ]);
   }
+  if (isHttpx && followRedirects && maxRedirects === "-1") {
+    warnings.push([
+      "max-redirs",
+      "httpx doesn't support unlimited redirects (--max-redirs -1), it will stop after 20",
+    ]);
+  }
   const hasMaxRedirects =
     followRedirects &&
     maxRedirects &&
     maxRedirects !== "0" &&
-    maxRedirects !== "30"; // Requests default
+    // Requests defaults to 30, HTTPX to 20, and HTTPX has no way to
+    // express unlimited redirects
+    maxRedirects !== (isHttpx ? "20" : "30") &&
+    !(isHttpx && maxRedirects === "-1");
+  // HTTPX only supports max_redirects, cookie jars and HTTP/2 through a
+  // Client, like Requests only supports max_redirects and cookie jars
+  // through a Session.
+  const useClient =
+    isHttpx && !!(hasMaxRedirects || request.cookieJar || request.http2);
+  const isSession = !!(hasMaxRedirects || request.cookieJar || useClient);
 
   // Things that vary per-url:
   // method (because --upload-file can make it PUT)
@@ -1490,7 +1660,23 @@ function requestToPython(
     let fn;
     const args = [];
     const methodAsString = urlObj.method.toString();
-    if (urlObj.method.isString() && requestsMethods.includes(methodAsString)) {
+    const hasBody = !!(
+      urlObj.uploadFile ||
+      filesString ||
+      (request.data && !request.data.isEmpty())
+    );
+    // The httpx.get()/head()/delete()/options() helpers (and the Client
+    // methods of the same name) don't accept a request body, so a body
+    // with one of those methods has to go through request() instead.
+    const httpxMethodWithoutBody =
+      isHttpx &&
+      hasBody &&
+      ["GET", "HEAD", "DELETE", "OPTIONS"].includes(methodAsString);
+    if (
+      urlObj.method.isString() &&
+      requestsMethods.includes(methodAsString) &&
+      !httpxMethodWithoutBody
+    ) {
       fn = methodAsString.toLowerCase();
     } else {
       fn = "request";
@@ -1502,7 +1688,8 @@ function requestToPython(
       ) {
         warnings.push([
           "method",
-          "Requests will uppercase the HTTP method: " +
+          libName +
+            " will uppercase the HTTP method: " +
             JSON.stringify(methodAsString),
         ]);
       }
@@ -1526,6 +1713,7 @@ function requestToPython(
             osVars,
             imports,
             "params",
+            library,
           );
           if (urlQueryAsEntries !== null) {
             let percentWarn;
@@ -1558,7 +1746,9 @@ function requestToPython(
     if (paramsStr || urlParamsStr) {
       args.push("params=params" + (shouldEncodeParams ? ".encode()" : ""));
     }
-    if (cookieStr && !request.cookieJar) {
+    if (cookieStr && !request.cookieJar && !useClient) {
+      // With an httpx.Client the cookies are set on the client instead,
+      // because per-request cookies= is deprecated there.
       args.push("cookies=cookies");
     }
     if (headerDict) {
@@ -1569,30 +1759,38 @@ function requestToPython(
         // If there's more than one URL we could have --data for all
         // of them and --upload-file for just one of them and we can't
         // overwrite the `data` variable in that case.
-        args.push("data=file_contents");
+        args.push((isHttpx ? "content" : "data") + "=file_contents");
       } else {
-        args.push("data=data");
+        args.push(isHttpx ? "content=content" : "data=data");
       }
     } else if (filesString) {
       args.push("files=files");
     } else if (request.data && !request.data.isEmpty()) {
       if (jsonDataString) {
         args.push("json=json_data");
+      } else if (isHttpx && !dataIsForm) {
+        args.push("content=content" + (shouldEncode ? ".encode()" : ""));
       } else {
         args.push("data=data" + (shouldEncode ? ".encode()" : ""));
       }
     }
     if (proxyDict) {
-      args.push("proxies=proxies");
+      args.push(isHttpx ? "proxy=proxy" : "proxies=proxies");
     }
-    if (certStr) {
-      args.push("cert=cert");
-    }
-    const certOrPath = request.cacert || request.capath;
-    if (request.insecure) {
-      args.push("verify=False");
-    } else if (certOrPath) {
-      args.push("verify=" + repr(certOrPath, osVars, imports));
+    if (isHttpx) {
+      if (verifyArg) {
+        args.push(verifyArg);
+      }
+    } else {
+      if (certStr) {
+        args.push("cert=cert");
+      }
+      const certOrPath = request.cacert || request.capath;
+      if (request.insecure) {
+        args.push("verify=False");
+      } else if (certOrPath) {
+        args.push("verify=" + repr(certOrPath, osVars, imports));
+      }
     }
     // TODO: does this header check apply to all auth methods?
     if (urlObj.auth && !request.headers.has("Authorization")) {
@@ -1603,15 +1801,28 @@ function requestToPython(
         ", " +
         repr(password, osVars, imports) +
         ")";
+      let authSupported = true;
       switch (request.authType) {
         case "basic":
           break;
         case "digest":
-          thirdPartyImports.add("requests.auth.HTTPDigestAuth");
-          auth = "HTTPDigestAuth" + auth;
+          if (isHttpx) {
+            auth = "httpx.DigestAuth" + auth;
+          } else {
+            thirdPartyImports.add("requests.auth.HTTPDigestAuth");
+            auth = "HTTPDigestAuth" + auth;
+          }
           break;
         case "ntlm":
         case "ntlm-wb":
+          if (isHttpx) {
+            authSupported = false;
+            uniqueWarn(seenWarnings, warnings, [
+              "ntlm",
+              "httpx doesn't support NTLM authentication",
+            ]);
+            break;
+          }
           thirdPartyImports.add("requests_ntlm.HttpNtlmAuth");
           auth = "HttpNtlmAuth" + auth;
           // TODO: this could stop being true
@@ -1621,6 +1832,14 @@ function requestToPython(
           ]);
           break;
         case "negotiate":
+          if (isHttpx) {
+            authSupported = false;
+            uniqueWarn(seenWarnings, warnings, [
+              "negotiate",
+              "httpx doesn't support Negotiate (SPNEGO) authentication",
+            ]);
+            break;
+          }
           thirdPartyImports.add("requests_gssapi.HTTPSPNEGOAuth");
           auth = "HTTPSPNEGOAuth(";
           if (request.delegation) {
@@ -1645,6 +1864,14 @@ function requestToPython(
           ]);
           break;
         case "aws-sigv4":
+          if (isHttpx) {
+            authSupported = false;
+            uniqueWarn(seenWarnings, warnings, [
+              "--aws-sigv4",
+              "httpx doesn't support AWS SigV4 authentication",
+            ]);
+            break;
+          }
           thirdPartyImports.add("aws_requests_auth.aws_auth.AWSRequestsAuth");
           // TODO: move this "auth = " to separate line
           // TODO: try this.
@@ -1674,7 +1901,9 @@ function requestToPython(
           // TODO: use requests-oauthlib
           break;
       }
-      args.push("auth=" + auth);
+      if (authSupported) {
+        args.push("auth=" + auth);
+      }
     }
     if (request.timeout || request.connectTimeout) {
       let connectTimeout = null;
@@ -1693,7 +1922,27 @@ function requestToPython(
         }
       }
 
-      if (timeout && connectTimeout && timeout !== connectTimeout) {
+      if (isHttpx) {
+        // HTTPX timeouts are per phase (connect/read/write/pool), there
+        // is no timeout for the whole request like --max-time either.
+        // A plain number sets all of them, and httpx.Timeout(None, ...)
+        // leaves the phases that aren't mentioned without a timeout.
+        if (timeout && connectTimeout && timeout !== connectTimeout) {
+          args.push(
+            "timeout=httpx.Timeout(" +
+              timeout +
+              ", connect=" +
+              connectTimeout +
+              ")",
+          );
+        } else if (timeout) {
+          args.push("timeout=" + timeout);
+        } else if (connectTimeout) {
+          args.push(
+            "timeout=httpx.Timeout(None, connect=" + connectTimeout + ")",
+          );
+        }
+      } else if (timeout && connectTimeout && timeout !== connectTimeout) {
         args.push("timeout=(" + connectTimeout + ", " + timeout + ")");
       } else if (timeout) {
         args.push("timeout=" + timeout);
@@ -1705,12 +1954,21 @@ function requestToPython(
         uniqueWarn(seenWarnings, warnings, [
           "--max-time",
           // https://requests.readthedocs.io/en/latest/user/advanced/#timeouts
-          "unlike --max-time, Requests doesn't have a timeout for the whole request, only for the connect and the read",
+          "unlike --max-time, " +
+            libName +
+            " doesn't have a timeout for the whole request, only for the connect and the read",
         ]);
       }
     }
 
-    if (!followRedirects || maxRedirects === "0") {
+    if (isHttpx) {
+      if (maxRedirects === "0" || followRedirects === false) {
+        args.push("follow_redirects=False");
+      } else if (followRedirects) {
+        args.push("follow_redirects=True");
+      }
+      // Otherwise httpx's default (don't follow) already matches curl's.
+    } else if (!followRedirects || maxRedirects === "0") {
       args.push("allow_redirects=False");
     } else if (maxRedirects) {
       if (maxRedirects === "-1") {
@@ -1721,21 +1979,36 @@ function requestToPython(
     if (followRedirects && request.followRedirectsTrusted) {
       uniqueWarn(seenWarnings, warnings, [
         "--location-trusted",
-        "Requests doesn't have an easy way to disable removing the Authorization: header on redirect",
+        libName +
+          " doesn't have an easy way to disable removing the Authorization: header on redirect",
       ]);
     }
 
     let requestLine = "";
-    const isSession = hasMaxRedirects || request.cookieJar;
     const indentLevel = isSession ? 1 : 0;
 
     if (isSession && urlObjIndex === 0) {
-      requestLine += "with requests.Session() as session:\n";
-      if (hasMaxRedirects) {
-        requestLine += `    session.max_redirects = ${maxRedirects}\n`;
-      }
-      if (request.cookieJar) {
-        requestLine += `    session.cookies = cookies\n`;
+      if (isHttpx) {
+        const clientArgs = [];
+        if (hasMaxRedirects) {
+          clientArgs.push("max_redirects=" + maxRedirects);
+        }
+        if (cookieStr) {
+          clientArgs.push("cookies=cookies");
+        }
+        if (request.http2) {
+          clientArgs.push("http2=True");
+        }
+        requestLine +=
+          "with httpx.Client" + joinArgs(clientArgs) + " as client:\n";
+      } else {
+        requestLine += "with requests.Session() as session:\n";
+        if (hasMaxRedirects) {
+          requestLine += `    session.max_redirects = ${maxRedirects}\n`;
+        }
+        if (request.cookieJar) {
+          requestLine += `    session.cookies = cookies\n`;
+        }
       }
     }
 
@@ -1762,7 +2035,10 @@ function requestToPython(
     }
 
     const fnToCall =
-      "response = " + (isSession ? "session" : "requests") + "." + fn;
+      "response = " +
+      (isSession ? (isHttpx ? "client" : "session") : library) +
+      "." +
+      fn;
     requestLine += indent(fnToCall + joinArgs(args) + "\n", indentLevel);
 
     if (jsonDataString && dataString && !urlObj.uploadFile) {
@@ -1770,11 +2046,13 @@ function requestToPython(
       requestLine += isSession || request.urls.length > 1 ? "" : "\n";
 
       // Should never be -1
-      args[args.indexOf("json=json_data")] = shouldEncode
-        ? "data=data.encode()"
-        : "data=data";
+      const rawVariable = isHttpx && !dataIsForm ? "content" : "data";
+      args[args.indexOf("json=json_data")] =
+        rawVariable + "=" + rawVariable + (shouldEncode ? ".encode()" : "");
       let dataAlternative =
-        "# Note: json_data will not be serialized by requests\n" +
+        "# Note: json_data will not be serialized by " +
+        library +
+        "\n" +
         "# exactly as it was in the original request.\n";
       dataAlternative += commentOut(dataString);
       dataAlternative += commentOut(fnToCall + joinArgs(args) + "\n");
@@ -1824,17 +2102,31 @@ function requestToPython(
   if (request.http3) {
     warnings.push([
       "http3",
-      "this was an HTTP/3 request but requests only supports HTTP/1.1",
+      "this was an HTTP/3 request but " +
+        library +
+        (isHttpx
+          ? " only supports HTTP/1.1 and HTTP/2"
+          : " only supports HTTP/1.1"),
     ]);
   } else if (request.http2) {
-    warnings.push([
-      "http2",
-      "this was an HTTP/2 request but requests only supports HTTP/1.1",
-    ]);
+    if (isHttpx) {
+      warnings.push([
+        "http2",
+        "HTTP/2 support requires installing httpx with the http2 extra: pip install httpx[http2]",
+      ]);
+    } else {
+      warnings.push([
+        "http2",
+        "this was an HTTP/2 request but requests only supports HTTP/1.1",
+      ]);
+    }
   } else if (request.headers.lowercase && request.headers.length > 1) {
     warnings.push([
       "--header",
-      "all the --header/-H names are lowercase, which means this may have been an HTTP/2 or HTTP/3 request. Requests only sends HTTP/1.1",
+      "all the --header/-H names are lowercase, which means this may have been an HTTP/2 or HTTP/3 request. " +
+        (isHttpx
+          ? "httpx only sends HTTP/2 when the client is created with http2=True"
+          : "Requests only sends HTTP/1.1"),
     ]);
   }
 
@@ -1872,6 +2164,7 @@ export function printImports(imps: Set<string>): string {
 export function _toPython(
   requests: Request[],
   warnings: Warnings = [],
+  library: PythonLibrary = "requests",
 ): string {
   const code = [];
   let joinTwoLines = false;
@@ -1883,6 +2176,7 @@ export function _toPython(
       warnings,
       imports,
       thirdPartyImports,
+      library,
     );
     code.push(requestCode);
 
@@ -1900,7 +2194,7 @@ export function _toPython(
   if (imports.size > 1) {
     importCode += "\n";
   }
-  importCode += "import requests\n";
+  importCode += "import " + library + "\n";
   importCode += printImports(thirdPartyImports);
   importCode += "\n";
   if (imports.has("read_headerfile")) {
