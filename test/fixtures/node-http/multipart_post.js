@@ -7,7 +7,8 @@ form.append('attributes', '{"name":"tigers.jpeg", "parent":{"id":"11446498"}}');
 form.append('file', fs.readFileSync('myfile.jpg'), 'myfile.jpg');
 
 const options = {
-  hostname: 'localhost:28139',
+  hostname: 'localhost',
+  port: '28139',
   path: '/api/2.0/files/content',
   method: 'POST',
   headers: {

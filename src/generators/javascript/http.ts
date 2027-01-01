@@ -75,6 +75,15 @@ export function getDataString(
   return [dataString, commentedOutDataString];
 }
 
+function splitPort(host: Word): [Word, Word] {
+  // Skip the colons in an IPv6 address, like [::1]:8080
+  const colon = host.indexOf(":", Math.max(host.indexOf("]"), 0));
+  const hostname = colon === -1 ? host : host.slice(0, colon);
+  const port = colon === -1 ? new Word() : host.slice(colon + 1);
+  // Node expects IPv6 addresses without the brackets
+  return [hostname.replace(/^\[|\]$/g, ""), port];
+}
+
 export function _toNodeHttp(
   requests: Request[],
   warnings: Warnings = [],
@@ -160,14 +169,10 @@ export function _toNodeHttp(
   let optArg = repr(url, imports);
   if (options) {
     code += "const options = {\n";
-    code += "  hostname: " + repr(urlObj.host, imports) + ",\n";
-    if (urlObj.host.includes(":")) {
-      // TODO
-      // code += "  port: " + repr(request.urls[0].urlObj.port, imports) + ",\n";
-      warnings.push([
-        "node-http-port",
-        "Parsing the port out of the hostname is not supported. If you get an ENOTFOUND error, you'll need to do it manually",
-      ]);
+    const [hostname, port] = splitPort(urlObj.host);
+    code += "  hostname: " + repr(hostname, imports) + ",\n";
+    if (port.toBool()) {
+      code += "  port: " + repr(port, imports) + ",\n";
     }
     const path = mergeWords(urlObj.path, urlObj.query);
     if (path.toBool()) {

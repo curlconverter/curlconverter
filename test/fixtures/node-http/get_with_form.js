@@ -8,7 +8,8 @@ form.append('subject', 'Hello');
 form.append('text', 'Testing the converter!');
 
 const options = {
-  hostname: 'localhost:28139',
+  hostname: 'localhost',
+  port: '28139',
   path: '/v3',
   method: 'POST',
   auth: 'test:',
