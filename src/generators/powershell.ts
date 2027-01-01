@@ -44,7 +44,7 @@ export function escapeStr(s: string, quote: '"' | "'"): string {
     });
   }
 
-  return s.replace("'", "''");
+  return s.replace(/'/g, "''");
 }
 
 export function repr(w: Word): string {
