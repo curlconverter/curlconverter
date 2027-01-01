@@ -20,7 +20,7 @@ const needsEscaping = /\p{C}|[^ \P{Z}]/gu;
 const regexEscape = /\$|@|"|\\|\p{C}|[^ \P{Z}]/gu;
 export function reprStr(s: string): string {
   if (!needsEscaping.test(s)) {
-    return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'";
+    return "'" + s.replace(/['\\]/g, "\\$&") + "'";
   }
   return (
     '"' +
