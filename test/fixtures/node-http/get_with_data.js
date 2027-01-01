@@ -1,7 +1,8 @@
 import http from 'http';
 
 const options = {
-  hostname: 'localhost:28139',
+  hostname: 'localhost',
+  port: '28139',
   path: '/synthetics/api/v3/monitors?test=2&limit=100&w=4',
   headers: {
     'X-Api-Key': '123456789'

@@ -1,7 +1,8 @@
 import http from 'http';
 
 const options = {
-  hostname: 'localhost:28139',
+  hostname: 'localhost',
+  port: '28139',
   path: '/echo/html/',
   headers: {
     'Origin': 'http://fiddle.jshell.net',
