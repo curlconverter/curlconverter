@@ -198,7 +198,7 @@ export function _toSwift(requests: Request[], warnings: Warnings = []): string {
     code += "request.httpMethod = " + repr(request.urls[0].method) + "\n";
   }
 
-  if (request.headers.length) {
+  if (request.headers.length || request.urls[0].auth) {
     code += "request.allHTTPHeaderFields = headers\n";
   }
 
