@@ -1373,13 +1373,15 @@ function requestToPython(
     }
     // If you pass files= then Requests adds this header and a `boundary`
     // If you manually pass a Content-Type header it won't set a `boundary`
-    // wheras curl does, so the request will fail.
+    // (or will mismatch the boundary Requests generates for the body),
+    // whereas curl does, so the request will fail.
     // https://github.com/curlconverter/curlconverter/issues/248
+    // https://github.com/curlconverter/curlconverter/issues/733
+    // https://github.com/psf/requests/issues/1997
     if (
       filesString &&
       contentType &&
-      eq(contentType.trim(), "multipart/form-data") &&
-      !contentType.includes("boundary=")
+      eq(contentType.split(";")[0].trim().toLowerCase(), "multipart/form-data")
     ) {
       // TODO: better wording
       commentedOutHeaders["content-type"] =

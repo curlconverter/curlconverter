@@ -8,7 +8,8 @@ headers = {
     'authority': 'sgg.ae',
     'accept': 'application/json, text/javascript, */*; q=0.01',
     'accept-language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
-    'content-type': 'multipart/form-data; boundary=----WebKitFormBoundaryXSzdE07OT2MkeOO7',
+    # requests won't add a boundary if this header is set when you pass files=
+    # 'content-type': 'multipart/form-data; boundary=----WebKitFormBoundaryXSzdE07OT2MkeOO7',
     # 'cookie': 'pll_language=en',
     'origin': 'https://sgg.ae',
     'referer': 'https://sgg.ae/contact-us/',
